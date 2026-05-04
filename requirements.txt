@@ -1,0 +1,90 @@
+# GEPA Hard Document Extraction — Requirements & Setup
+# ======================================================
+
+# Core dependencies
+openai>=1.0.0           # OpenAI SDK (used to call vLLM endpoint)
+pdf2image>=1.16.0       # PDF → PIL images
+Pillow>=10.0.0          # Image processing
+pandas>=2.0.0           # Ground truth loading, CSV output
+numpy>=1.24.0           # Score aggregation
+rapidfuzz>=3.0.0        # Fuzzy string matching for descriptions/dates
+
+# System dependency (Ubuntu/Debian):
+# sudo apt-get install -y poppler-utils
+# (Required by pdf2image to convert PDFs)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DIRECTORY STRUCTURE EXPECTED
+# ─────────────────────────────────────────────────────────────────────────────
+# 
+# project/
+# ├── gepa_pipeline.py           ← main GEPA engine
+# ├── hard_prompts.py            ← initial seed prompts
+# ├── run_gepa.py                ← CLI entry point
+# ├── requirements.txt           ← this file
+# │
+# ├── data/
+# │   ├── hard_pdfs/             ← your 5 hard PDFs
+# │   │   ├── doc001.pdf
+# │   │   ├── doc002.pdf
+# │   │   ├── doc003.pdf
+# │   │   ├── doc004.pdf
+# │   │   └── doc005.pdf
+# │   │
+# │   └── ground_truth/          ← your 5 ground truth CSVs
+# │       ├── doc001.csv         ← MUST have same stem as PDF
+# │       ├── doc002.csv
+# │       ├── doc003.csv
+# │       ├── doc004.csv
+# │       └── doc005.csv
+# │
+# └── gepa_outputs/              ← created automatically
+#     ├── round_00.json          ← baseline state
+#     ├── round_01.json          ← after first evolution
+#     ├── ...
+#     ├── best_structure_prompt.txt
+#     ├── best_extraction_prompt.txt
+#     └── evolution_summary.json
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# GROUND TRUTH CSV FORMAT
+# ─────────────────────────────────────────────────────────────────────────────
+# Column names MUST exactly match (lowercase, underscore):
+#
+# service_date, post_date, ar_date, batch_date, description,
+# units, total_charge, revenue_code, cpt_hcpcs, modifiers, ndc_code, charge_code
+#
+# Empty cells → leave blank (not "N/A", not "null")
+# Numeric amounts → no $ or commas: 1234.56 not $1,234.56
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# ENVIRONMENT VARIABLES
+# ─────────────────────────────────────────────────────────────────────────────
+# VLLM_BASE_URL=http://your-aws-instance:8000/v1
+# VLLM_API_KEY=EMPTY                    (or your key if set)
+# MODEL_NAME=Qwen/Qwen2.5-VL-72B-Instruct  (update to your actual model id)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# QUICKSTART
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# 1. Install:
+#    pip install -r requirements.txt
+#    sudo apt-get install -y poppler-utils
+#
+# 2. Validate your ground truth format:
+#    python run_gepa.py score --predicted sample.csv --ground_truth gt/doc001.csv
+#
+# 3. Run GEPA evolution (takes ~30-60 min with 5 docs × 8 rounds):
+#    export VLLM_BASE_URL=http://your-host:8000/v1
+#    export MODEL_NAME=your-model-id
+#    python run_gepa.py evolve \
+#        --pdf_dir ./data/hard_pdfs \
+#        --gt_dir  ./data/ground_truth \
+#        --output_dir ./gepa_outputs
+#
+# 4. Use best prompts on new documents:
+#    python run_gepa.py infer \
+#        --pdf ./data/new_hard_doc.pdf \
+#        --prompts_dir ./gepa_outputs \
+#        --output ./result.csv
